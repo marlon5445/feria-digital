@@ -12,11 +12,12 @@ import {
   Truck,
   CheckCircle,
   Copy,
-  X,
   QrCode,
   Wallet,
   Banknote,
   ShoppingBag,
+  ChevronDown,
+  Download,
 } from 'lucide-react';
 
 interface Store {
@@ -38,132 +39,248 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   transfer: 'Transferencia Bancaria',
 };
 
-// ─── Modal de Yape/Plin ────────────────────────────────────────────────────
-function YapeModal({
+// ─── Utilidades de formato ─────────────────────────────────────────────────
+function formatYapeNumber(raw: string): string {
+  const digits = (raw || '').replace(/\D/g, '');
+  if (!digits) return raw || '';
+  return digits.replace(/(\d{3})(?=\d)/g, '$1 ');
+}
+
+// ─── Tarjeta Inline de Yape/Plin ───────────────────────────────────────────
+function InlineYapeCard({
   store,
-  yapeOperationCode,
-  onOperationCodeChange,
-  onClose,
+  totalPrice,
 }: {
   store: Store;
-  yapeOperationCode: string;
-  onOperationCodeChange: (v: string) => void;
-  onClose: () => void;
+  totalPrice: number;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
+  const [copiedNumber, setCopiedNumber] = useState(false);
+  const [isMobile, setIsMobile] = useState(true);
+  const [showMobileQr, setShowMobileQr] = useState(false);
+  const [savingQr, setSavingQr] = useState(false);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(store.yape_number);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  // QR dinámico: usa qr_code_url de la tienda si existe, si no genera uno con el número
-  const qrSrc =
-    store.qr_code_url ||
-    `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(store.yape_number)}`;
-
-  // Evitar scroll del body mientras el modal está abierto
   useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
+    const checkDevice = () => {
+      const mobileByWidth = window.innerWidth < 768;
+      const mobileByUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+        navigator.userAgent
+      );
+      setIsMobile(mobileByWidth || mobileByUa);
+    };
+    checkDevice();
+    window.addEventListener('resize', checkDevice);
+    return () => window.removeEventListener('resize', checkDevice);
   }, []);
 
+  const formattedAmount = totalPrice.toFixed(2);
+  const rawYapeNumber = (store.yape_number || '').replace(/\s+/g, '');
+  const displayYapeNumber = formatYapeNumber(store.yape_number);
+
+  const qrSrc =
+    store.qr_code_url ||
+    `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(rawYapeNumber)}`;
+
+  const handleCopyAmount = () => {
+    navigator.clipboard.writeText(formattedAmount);
+    setCopiedAmount(true);
+    setTimeout(() => setCopiedAmount(false), 2000);
+  };
+
+  const handleCopyNumber = () => {
+    navigator.clipboard.writeText(rawYapeNumber);
+    setCopiedNumber(true);
+    setTimeout(() => setCopiedNumber(false), 2000);
+  };
+
+  const handleDownloadOrShareQr = async () => {
+    setSavingQr(true);
+    try {
+      const response = await fetch(qrSrc);
+      const blob = await response.blob();
+      const fileName = `qr-yape-${store.slug}.png`;
+      const file = new File([blob], fileName, { type: blob.type || 'image/png' });
+
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          files: [file],
+          title: `QR Yape / Plin - ${store.name}`,
+          text: `Paga S/ ${formattedAmount} a ${store.name}`,
+        });
+        return;
+      }
+
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      window.open(qrSrc, '_blank', 'noopener,noreferrer');
+    } finally {
+      setSavingQr(false);
+    }
+  };
+
   return (
-    /* Overlay */
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      {/* Panel */}
-      <div className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-300">
-
-        {/* Encabezado del Modal */}
-        <div className="flex items-center justify-between px-5 py-4 bg-purple-600">
-          <div className="flex items-center gap-2">
-            <QrCode className="w-5 h-5 text-white" />
-            <h2 className="font-bold text-white text-base">Pagos con Yape / Plin</h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-full bg-white/20 hover:bg-white/30 text-white transition"
-            aria-label="Cerrar modal"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <div className="mt-3 rounded-2xl border border-purple-200 bg-gradient-to-br from-purple-50 via-white to-purple-50/70 p-4 sm:p-5 space-y-4 shadow-xs animate-in fade-in slide-in-from-top-2 duration-200">
+      {/* Cabecera */}
+      <div className="flex items-center gap-2.5">
+        <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+          <QrCode className="w-4 h-4" />
         </div>
+        <div>
+          <p className="text-sm font-bold text-purple-950 leading-tight">
+            Datos para transferir por Yape / Plin
+          </p>
+          <p className="text-[11px] text-purple-700">
+            Copia el monto y número en 1 toque
+          </p>
+        </div>
+      </div>
 
-        <div className="px-5 py-5 space-y-4">
-          {/* QR */}
-          <div className="flex justify-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={qrSrc}
-              alt="QR de Yape/Plin"
-              width={180}
-              height={180}
-              className="rounded-xl border border-purple-100 shadow-sm"
-            />
-          </div>
-
-          {/* Número de Yape con botón Copiar */}
-          <div className="bg-purple-50 border border-purple-200 rounded-xl p-4 flex items-center justify-between">
-            <div>
-              <span className="text-[11px] text-purple-600 font-semibold uppercase tracking-wide">
-                Número de Yape
+      {/* Contenido adaptable Desktop vs Mobile */}
+      <div className={!isMobile ? 'grid grid-cols-[1fr_auto] items-center gap-5' : 'space-y-3'}>
+        {/* Datos copiables */}
+        <div className="space-y-2.5">
+          {/* Monto Total */}
+          <div className="bg-white border border-purple-200/90 rounded-xl px-3.5 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="text-[11px] text-purple-600 font-semibold uppercase tracking-wide block">
+                Monto Total a transferir
               </span>
-              <p className="text-xl font-black text-purple-900 font-mono tracking-widest mt-0.5">
-                {store.yape_number}
+              <p className="text-xl font-black text-purple-950 mt-0.5">
+                S/ {formattedAmount}
               </p>
             </div>
             <button
-              onClick={handleCopy}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
-                copied
+              type="button"
+              onClick={handleCopyAmount}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                copiedAmount
                   ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
                   : 'bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200'
               }`}
             >
-              {copied ? (
+              {copiedAmount ? (
                 <>
                   <CheckCircle className="w-3.5 h-3.5" />
-                  ¡Copiado!
+                  <span>¡Copiado! ✓</span>
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  Copiar
+                  <span>Copiar monto</span>
                 </>
               )}
             </button>
           </div>
 
-          {/* Número de Operación */}
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-1.5">
-              Número de Operación{' '}
-              <span className="text-gray-400 font-normal">(Opcional)</span>
-            </label>
-            <input
-              type="text"
-              inputMode="numeric"
-              value={yapeOperationCode}
-              onChange={(e) => onOperationCodeChange(e.target.value)}
-              placeholder="Ej: 12345678 — ingresa el código de tu operación"
-              className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition"
-            />
+          {/* Número de Yape / Plin */}
+          <div className="bg-white border border-purple-200/90 rounded-xl px-3.5 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="text-[11px] text-purple-600 font-semibold uppercase tracking-wide block">
+                Número de Yape / Plin
+              </span>
+              <p className="text-xl font-black text-purple-950 font-mono tracking-wider mt-0.5">
+                {displayYapeNumber}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyNumber}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                copiedNumber
+                  ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                  : 'bg-purple-100 text-purple-700 hover:bg-purple-200 border border-purple-200'
+              }`}
+            >
+              {copiedNumber ? (
+                <>
+                  <CheckCircle className="w-3.5 h-3.5" />
+                  <span>¡Copiado! ✓</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copiar número</span>
+                </>
+              )}
+            </button>
           </div>
-
-          {/* Botón Confirmar */}
-          <button
-            onClick={onClose}
-            className="w-full bg-purple-600 hover:bg-purple-700 active:scale-[0.98] text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 shadow-md transition-all"
-          >
-            <CheckCircle className="w-5 h-5" />
-            Entendido / Continuar Pedido
-          </button>
         </div>
+
+        {/* QR Abierto en Desktop */}
+        {!isMobile && (
+          <div className="bg-white border border-purple-200 rounded-2xl p-3.5 flex flex-col items-center text-center shadow-xs">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={qrSrc}
+              alt="QR de Yape / Plin"
+              width={176}
+              height={176}
+              className="w-44 h-44 rounded-xl object-contain"
+            />
+            <p className="text-[11px] font-semibold text-purple-800 mt-2 max-w-[176px] leading-snug">
+              Escanea desde tu celular con Yape o Plin
+            </p>
+          </div>
+        )}
       </div>
+
+      {/* Acordeón QR discreto en Celular */}
+      {isMobile && (
+        <div className="border-t border-purple-200/70 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowMobileQr((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-2 text-left text-xs font-semibold text-purple-700 hover:text-purple-900 py-1.5 px-2 rounded-lg hover:bg-purple-100/60 transition"
+            aria-expanded={showMobileQr}
+          >
+            <span className="flex items-center gap-1.5">
+              <QrCode className="w-3.5 h-3.5 shrink-0" />
+              <span>Ver QR (si pagas desde otro celular o deseas descargarlo)</span>
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                showMobileQr ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {showMobileQr && (
+            <div className="mt-3 bg-white border border-purple-200 rounded-xl p-4 flex flex-col items-center gap-3 animate-in fade-in slide-in-from-top-1 duration-150">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={qrSrc}
+                alt="QR de Yape / Plin"
+                width={190}
+                height={190}
+                className="w-48 h-48 rounded-xl border border-purple-100 object-contain"
+              />
+              <button
+                type="button"
+                onClick={handleDownloadOrShareQr}
+                disabled={savingQr}
+                className="w-full inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 active:scale-[0.98] text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition disabled:opacity-60"
+              >
+                <Download className="w-4 h-4" />
+                <span>{savingQr ? 'Preparando QR...' : '📥 Guardar / Descargar QR'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -176,8 +293,6 @@ export default function CartClient({ store }: { store: Store }) {
   const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup'>('delivery');
   const [address, setAddress] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('yape');
-  const [yapeOperationCode, setYapeOperationCode] = useState('');
-  const [showYapeModal, setShowYapeModal] = useState(false);
 
   const totalPrice = getTotalPrice();
   const themeColor = store.theme_color || '#dc2626';
@@ -221,9 +336,6 @@ export default function CartClient({ store }: { store: Store }) {
       : 'Recojo en tienda';
 
     const paymentLabel = PAYMENT_LABELS[paymentMethod] || 'Yape / Plin';
-    const metodoPago = paymentMethod === 'yape' && yapeOperationCode.trim()
-      ? `${paymentLabel} (Nº Op: ${yapeOperationCode.trim()})`
-      : paymentLabel;
 
     const itemsDetail = items
       .map(
@@ -235,19 +347,24 @@ export default function CartClient({ store }: { store: Store }) {
     const totalMonto = totalPrice.toFixed(2);
 
     let mensajeTexto = `🛍️ *NUEVO PEDIDO — ${store.name}*\n\n`;
-    mensajeTexto += `👤 *Cliente:* ${customerName}\n`;
+    mensajeTexto += `👤 *Cliente:* ${customerName.trim()}\n`;
     mensajeTexto += `🛵 *Entrega:* ${modalidadEntrega}\n`;
     mensajeTexto += `📍 *Dirección:* ${direccionReferencia}\n`;
-    mensajeTexto += `💳 *Método de Pago:* ${metodoPago}\n\n`;
+    mensajeTexto += `💳 *Método de Pago:* ${paymentLabel}\n\n`;
     mensajeTexto += `📦 *DETALLE DEL PEDIDO:*\n`;
     mensajeTexto += `${itemsDetail}\n\n`;
     mensajeTexto += `💰 *TOTAL A PAGAR: S/ ${totalMonto}*`;
 
+    if (paymentMethod === 'yape') {
+      mensajeTexto += `\n\n💳 Método de pago: Yape / Plin (Te envío mi captura de pago por aquí 👇)`;
+    }
+
     const rawPhone = (store.whatsapp_number || '').replace(/\D/g, '');
     const cleanPhone = rawPhone.length === 9 ? `51${rawPhone}` : rawPhone;
-    const whatsappUrl = `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(mensajeTexto)}`;
-    window.open(whatsappUrl, '_blank');
+    const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(mensajeTexto)}`;
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
   };
+
   // ── Carrito vacío ───────────────────────────────────────────────────────
   if (items.length === 0) {
     return (
@@ -414,24 +531,9 @@ export default function CartClient({ store }: { store: Store }) {
             })}
           </div>
 
-          {/* CTA de Yape cuando está seleccionado */}
+          {/* Tarjeta Inline de Yape / Plin */}
           {paymentMethod === 'yape' && (
-            <button
-              type="button"
-              onClick={() => setShowYapeModal(true)}
-              className="w-full bg-purple-600 hover:bg-purple-700 active:scale-[0.98] text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 shadow-md transition-all mt-1"
-            >
-              <QrCode className="w-5 h-5" />
-              Ver QR y Datos de Yape / Plin
-            </button>
-          )}
-
-          {/* Resumen del número de operación si ya fue ingresado */}
-          {paymentMethod === 'yape' && yapeOperationCode && (
-            <p className="text-xs text-purple-700 bg-purple-50 rounded-lg px-3 py-2 font-medium">
-              ✓ N° Operación registrado:{' '}
-              <span className="font-black font-mono">{yapeOperationCode}</span>
-            </p>
+            <InlineYapeCard store={store} totalPrice={totalPrice} />
           )}
         </section>
 
@@ -511,16 +613,6 @@ export default function CartClient({ store }: { store: Store }) {
           </button>
         </form>
       </main>
-
-      {/* ── Modal Yape/Plin ──────────────────────────────────────────────── */}
-      {showYapeModal && (
-        <YapeModal
-          store={store}
-          yapeOperationCode={yapeOperationCode}
-          onOperationCodeChange={setYapeOperationCode}
-          onClose={() => setShowYapeModal(false)}
-        />
-      )}
     </div>
   );
 }
