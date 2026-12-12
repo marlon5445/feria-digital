@@ -12,6 +12,7 @@ export interface CreateStoreInput {
   yape_number: string;
   theme_color?: string;
   logo_url?: string;
+  qr_yape_url?: string | null;
 }
 
 export interface CreateStoreResponse {
@@ -23,6 +24,7 @@ export interface CreateStoreResponse {
     slug: string;
     name: string;
     logo_url: string | null;
+    qr_yape_url?: string | null;
     whatsapp_number: string;
     yape_number: string;
     theme_color: string;
@@ -46,6 +48,7 @@ export async function createStoreAction(data: CreateStoreInput): Promise<CreateS
       yape_number,
       theme_color = '#dc2626',
       logo_url = '',
+      qr_yape_url = null,
     } = data;
 
     // Validación de campos obligatorios
@@ -202,6 +205,7 @@ export async function createStoreAction(data: CreateStoreInput): Promise<CreateS
         yape_number: yape_number.trim(),
         theme_color: theme_color || '#dc2626',
         logo_url: logo_url || null,
+        qr_yape_url: qr_yape_url || null,
       })
       .select()
       .single();
@@ -249,6 +253,7 @@ export interface UpdateStoreInput {
   yape_number: string;
   theme_color: string;
   logo_url?: string | null;
+  qr_yape_url?: string | null;
 }
 
 export interface UpdateStoreResponse {
@@ -295,6 +300,7 @@ export async function updateStoreAction(data: UpdateStoreInput): Promise<UpdateS
         yape_number: data.yape_number.trim(),
         theme_color: data.theme_color,
         logo_url: data.logo_url ?? null,
+        qr_yape_url: data.qr_yape_url ?? null,
       })
       .eq('id', data.id)
       .select()

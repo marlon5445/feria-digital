@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS public.stores (
     slug TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     logo_url TEXT,
+    qr_yape_url TEXT,
     whatsapp_number TEXT NOT NULL,
     yape_number TEXT NOT NULL,
     theme_color TEXT NOT NULL DEFAULT '#dc2626',
@@ -348,3 +349,6 @@ WHERE email = 'admin@feriadigital.pe';
 
 -- Migración defensiva: asegurar columna images en products
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS images TEXT[] DEFAULT '{}';
+
+-- Migración defensiva: asegurar columna qr_yape_url en stores
+ALTER TABLE public.stores ADD COLUMN IF NOT EXISTS qr_yape_url TEXT;

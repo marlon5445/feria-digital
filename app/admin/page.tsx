@@ -41,6 +41,7 @@ interface StoreData {
   slug: string;
   name: string;
   logo_url: string | null;
+  qr_yape_url?: string | null;
   whatsapp_number: string;
   yape_number: string;
   theme_color: string;
@@ -93,7 +94,7 @@ export default function AdminPage() {
   // Estados para Buscador y Modal de Edición (Super Admin)
   const [searchTerm, setSearchTerm] = useState('')
   const [editingStore, setEditingStore] = useState<StoreData | null>(null)
-  const [editForm, setEditForm] = useState({ name: '', slug: '', whatsapp_number: '', yape_number: '', theme_color: '#dc2626', logo_url: '' })
+  const [editForm, setEditForm] = useState({ name: '', slug: '', whatsapp_number: '', yape_number: '', theme_color: '#dc2626', logo_url: '', qr_yape_url: '' })
   const [savingEdit, setSavingEdit] = useState(false)
   const [editMessage, setEditMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null)
   const [deletingStore, setDeletingStore] = useState<StoreData | null>(null)
@@ -109,6 +110,7 @@ export default function AdminPage() {
     yape_number: '',
     theme_color: '#dc2626',
     logo_url: '',
+    qr_yape_url: '',
   });
 
   // Formulario de Edición de Tienda (Dueño)
@@ -116,6 +118,7 @@ export default function AdminPage() {
     slug: '',
     name: '',
     logo_url: '',
+    qr_yape_url: '',
     whatsapp_number: '',
     yape_number: '',
     theme_color: '#dc2626',
@@ -253,6 +256,7 @@ export default function AdminPage() {
               slug: storeData.slug,
               name: storeData.name,
               logo_url: storeData.logo_url || '',
+              qr_yape_url: storeData.qr_yape_url || '',
               whatsapp_number: storeData.whatsapp_number,
               yape_number: storeData.yape_number,
               theme_color: storeData.theme_color || '#dc2626',
@@ -327,6 +331,7 @@ export default function AdminPage() {
         yape_number: '',
         theme_color: '#dc2626',
         logo_url: '',
+        qr_yape_url: '',
       });
 
       // Recargar lista de tiendas
@@ -359,6 +364,7 @@ export default function AdminPage() {
         slug: normalizedSlug,
         name: storeForm.name,
         logo_url: storeForm.logo_url,
+        qr_yape_url: storeForm.qr_yape_url || null,
         whatsapp_number: storeForm.whatsapp_number,
         yape_number: storeForm.yape_number,
         theme_color: storeForm.theme_color,
@@ -510,6 +516,7 @@ export default function AdminPage() {
       yape_number: item.yape_number,
       theme_color: item.theme_color || '#dc2626',
       logo_url: item.logo_url || '',
+      qr_yape_url: item.qr_yape_url || '',
     });
     setEditMessage(null);
   };
@@ -531,6 +538,7 @@ export default function AdminPage() {
         yape_number: editForm.yape_number.trim(),
         theme_color: editForm.theme_color,
         logo_url: editForm.logo_url || null,
+        qr_yape_url: editForm.qr_yape_url || null,
       })
       .eq('id', editingStore.id)
       .select()
@@ -881,6 +889,16 @@ export default function AdminPage() {
                     label="Logo de la Tienda (Opcional)"
                     currentImageUrl={adminCreateStoreForm.logo_url}
                     onUploadSuccess={(url) => setAdminCreateStoreForm({ ...adminCreateStoreForm, logo_url: url })}
+                    allowRemove
+                  />
+                </div>
+
+                <div>
+                  <CloudinaryUpload
+                    label="QR Oficial de Yape / Plin (Opcional)"
+                    currentImageUrl={adminCreateStoreForm.qr_yape_url}
+                    onUploadSuccess={(url) => setAdminCreateStoreForm({ ...adminCreateStoreForm, qr_yape_url: url })}
+                    allowRemove
                   />
                 </div>
               </div>
@@ -1210,11 +1228,18 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <CloudinaryUpload
                     label="Logo de la Tienda"
                     currentImageUrl={editForm.logo_url}
                     onUploadSuccess={(url) => setEditForm({ ...editForm, logo_url: url })}
+                    allowRemove
+                  />
+                  <CloudinaryUpload
+                    label="QR Oficial de Yape / Plin (Opcional)"
+                    currentImageUrl={editForm.qr_yape_url}
+                    onUploadSuccess={(url) => setEditForm({ ...editForm, qr_yape_url: url })}
+                    allowRemove
                   />
                 </div>
 
@@ -1440,6 +1465,16 @@ export default function AdminPage() {
                   label="Logo de la Tienda (Opcional)"
                   currentImageUrl={storeForm.logo_url}
                   onUploadSuccess={(url) => setStoreForm({ ...storeForm, logo_url: url })}
+                  allowRemove
+                />
+              </div>
+
+              <div>
+                <CloudinaryUpload
+                  label="QR Oficial de Yape / Plin (Opcional)"
+                  currentImageUrl={storeForm.qr_yape_url}
+                  onUploadSuccess={(url) => setStoreForm({ ...storeForm, qr_yape_url: url })}
+                  allowRemove
                 />
               </div>
             </div>

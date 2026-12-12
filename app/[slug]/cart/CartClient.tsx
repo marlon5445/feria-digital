@@ -27,7 +27,7 @@ interface Store {
   whatsapp_number: string;
   yape_number: string;
   theme_color: string;
-  qr_code_url?: string | null;
+  qr_yape_url?: string | null;
 }
 
 // ─── Tipos de método de pago ───────────────────────────────────────────────
@@ -59,6 +59,7 @@ function InlineYapeCard({
   const [isMobile, setIsMobile] = useState(true);
   const [showMobileQr, setShowMobileQr] = useState(false);
   const [savingQr, setSavingQr] = useState(false);
+  const [qrSavedToast, setQrSavedToast] = useState(false);
 
   useEffect(() => {
     const checkDevice = () => {
@@ -76,10 +77,8 @@ function InlineYapeCard({
   const formattedAmount = totalPrice.toFixed(2);
   const rawYapeNumber = (store.yape_number || '').replace(/\s+/g, '');
   const displayYapeNumber = formatYapeNumber(store.yape_number);
-
-  const qrSrc =
-    store.qr_code_url ||
-    `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(rawYapeNumber)}`;
+  const officialQrUrl = (store.qr_yape_url || '').trim();
+  const hasQr = officialQrUrl.length > 0;
 
   const handleCopyAmount = () => {
     navigator.clipboard.writeText(formattedAmount);
@@ -93,26 +92,18 @@ function InlineYapeCard({
     setTimeout(() => setCopiedNumber(false), 2000);
   };
 
-  const handleDownloadOrShareQr = async () => {
+  const handleDownloadQr = async () => {
+    if (!officialQrUrl) return;
     setSavingQr(true);
+    setQrSavedToast(false);
     try {
-      const response = await fetch(qrSrc);
-      const blob = await response.blob();
-      const fileName = `qr-yape-${store.slug}.png`;
-      const file = new File([blob], fileName, { type: blob.type || 'image/png' });
-
-      if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [file] })
-      ) {
-        await navigator.share({
-          files: [file],
-          title: `QR Yape / Plin - ${store.name}`,
-          text: `Paga S/ ${formattedAmount} a ${store.name}`,
-        });
-        return;
+      const response = await fetch(officialQrUrl, { mode: 'cors' });
+      if (!response.ok) {
+        throw new Error('No se pudo descargar la imagen del QR');
       }
+      const blob = await response.blob();
+      const ext = blob.type.includes('jpeg') || blob.type.includes('jpg') ? 'jpg' : 'png';
+      const fileName = `qr-yape-${store.slug}.${ext}`;
 
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -121,12 +112,12 @@ function InlineYapeCard({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return;
-      }
-      window.open(qrSrc, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+
+      setQrSavedToast(true);
+      setTimeout(() => setQrSavedToast(false), 6000);
+    } catch {
+      window.open(officialQrUrl, '_blank', 'noopener,noreferrer');
     } finally {
       setSavingQr(false);
     }
@@ -150,7 +141,7 @@ function InlineYapeCard({
       </div>
 
       {/* Contenido adaptable Desktop vs Mobile */}
-      <div className={!isMobile ? 'grid grid-cols-[1fr_auto] items-center gap-5' : 'space-y-3'}>
+      <div className={!isMobile && hasQr ? 'grid grid-cols-[1fr_auto] items-center gap-5' : 'space-y-3'}>
         {/* Datos copiables */}
         <div className="space-y-2.5">
           {/* Monto Total */}
@@ -220,13 +211,13 @@ function InlineYapeCard({
           </div>
         </div>
 
-        {/* QR Abierto en Desktop */}
-        {!isMobile && (
+        {/* QR Abierto en Desktop (solo si existe qr_yape_url) */}
+        {!isMobile && hasQr && (
           <div className="bg-white border border-purple-200 rounded-2xl p-3.5 flex flex-col items-center text-center shadow-xs">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={qrSrc}
-              alt="QR de Yape / Plin"
+              src={officialQrUrl}
+              alt="QR Oficial de Yape / Plin"
               width={176}
               height={176}
               className="w-44 h-44 rounded-xl object-contain"
@@ -238,8 +229,8 @@ function InlineYapeCard({
         )}
       </div>
 
-      {/* Acordeón QR discreto en Celular */}
-      {isMobile && (
+      {/* Acordeón QR discreto en Celular (solo si existe qr_yape_url) */}
+      {isMobile && hasQr && (
         <div className="border-t border-purple-200/70 pt-3">
           <button
             type="button"
@@ -262,21 +253,26 @@ function InlineYapeCard({
             <div className="mt-3 bg-white border border-purple-200 rounded-xl p-4 flex flex-col items-center gap-3 animate-in fade-in slide-in-from-top-1 duration-150">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={qrSrc}
-                alt="QR de Yape / Plin"
+                src={officialQrUrl}
+                alt="QR Oficial de Yape / Plin"
                 width={190}
                 height={190}
                 className="w-48 h-48 rounded-xl border border-purple-100 object-contain"
               />
               <button
                 type="button"
-                onClick={handleDownloadOrShareQr}
+                onClick={handleDownloadQr}
                 disabled={savingQr}
                 className="w-full inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 active:scale-[0.98] text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-sm transition disabled:opacity-60"
               >
                 <Download className="w-4 h-4" />
-                <span>{savingQr ? 'Preparando QR...' : '📥 Guardar / Descargar QR'}</span>
+                <span>{savingQr ? 'Descargando QR...' : '📥 Guardar / Descargar QR'}</span>
               </button>
+              {qrSavedToast && (
+                <p className="w-full text-center text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                  ✓ QR guardado en tu celular. Ábrelo desde Yape/Plin &gt; Subir QR de galería
+                </p>
+              )}
             </div>
           )}
         </div>
